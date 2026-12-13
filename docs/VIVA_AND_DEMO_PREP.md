@@ -10,21 +10,27 @@ Deadline: Monday 14 December 2026 (time not yet confirmed)
 > accuracy 73.63%, macro F1 47.15%, attack recall 57.38%.
 
 ## Tonight (Sunday) checklist — do not leave this to Monday morning
-- [ ] On your own laptop: extract the final ZIP, open a terminal in the
-      project folder, run `pip install -r requirements.txt` (needs
-      internet, one time only), then `streamlit run app.py` and open
-      http://localhost:8501
+- [x] On your own laptop: ZIP extracted, Python 3.12.10 installed,
+      `.venv` created and requirements installed (2026-12-13). To run
+      the dashboard again from the project folder, always use the venv:
+      `.venv\Scripts\python.exe -m streamlit run app.py`, then open
+      http://localhost:8501. Do NOT use plain `pip`/`streamlit` — the
+      default Python 3.14 cannot install the pinned pandas.
 - [ ] Click through every dashboard page once: Overview & Live
       Monitoring, Upload & Predict (upload `sample_traffic.csv`),
       Alerts & Logs, Model Performance, About This System
-- [ ] If `streamlit` is not recognised: `python -m streamlit run app.py`.
-      If port 8501 is busy: `streamlit run app.py --server.port 8502`
+- [ ] If port 8501 is busy:
+      `.venv\Scripts\python.exe -m streamlit run app.py --server.port 8502`
 - [ ] Keep a second copy of the ZIP + report PDF + presentation on a
       USB / phone, in case the laptop or one file fails
 - [ ] Charge the laptop; bring the charger
-- [ ] Optional Kali demo: start the VirtualBox Kali VM once tonight and
-      confirm it boots and is on the host-only network. If it gives any
-      trouble, skip it Monday — the dashboard demo stands on its own
+- [x] Kali lab executed 13 Dec 2026: Kali VM (192.168.56.101) and Windows
+      host (192.168.56.102) on the VirtualBox host-only network; ping
+      10/10 replies; nmap scan of own host, 1,000 ports all filtered;
+      tcpdump capture `lab_capture.pcap` = 2,040 packets (20 ICMP vs
+      2,000 TCP SYN). Keep the terminal screenshot / capture numbers as
+      evidence. A live Kali demo on Monday remains optional — the
+      dashboard demo stands on its own
 - [ ] Decide with Daniyal Saeed who presents which slides / who runs
       the dashboard, so you are not deciding in front of the teacher
 - [ ] Confirm Monday's submission/presentation time if you can
@@ -42,10 +48,14 @@ Deadline: Monday 14 December 2026 (time not yet confirmed)
    downloadable as CSV.
 4. **Model Performance** — model comparison and final test metrics,
    read directly from `outputs/metrics.json`.
-5. **Kali lab (only if it is already running smoothly)** — Kali VM on
-   an isolated host-only network generates normal and port-scan-type
-   traffic against our own lab host only, captured with
-   Wireshark/tcpdump. State the honest limitation (Q9 below).
+5. **Kali lab (executed 13 Dec 2026; live rerun optional)** — Kali VM
+   (192.168.56.101) on an isolated host-only network generated normal
+   ping traffic (10/10 replies) and an nmap port scan against our own
+   Windows host (192.168.56.102; 1,000 ports, all filtered by Windows
+   Firewall). The tcpdump capture `lab_capture.pcap` contains 2,040
+   packets: only 20 ICMP (normal) versus 2,000 TCP SYN connection
+   attempts (scan) — a 100x burst, the Probe signature. State the
+   honest limitation (Q9 below).
 
 Fallback if anything fails live: report PDF + presentation slides
 contain the same verified numbers and charts; present from those.
@@ -89,8 +99,9 @@ by about 9 percentage points."
 "Because KDDTest+ deliberately contains attack types that never
 appear in training, so the model faces unseen attacks. Also, R2L and
 U2R are extremely rare in training — only 995 and 52 rows — so the
-model mostly predicts them as Normal: 99.4% of R2L and 95.5% of U2R
-test connections were classified Normal. We report this honestly
+final XGBoost still mostly predicts them as Normal: 2,673 of 2,887
+R2L test connections (92.6%, recall only 1.39%) and 51 of 67 U2R
+connections (76.1%) were classified Normal. We report this honestly
 instead of only showing the high validation score."
 
 **Q6. What do DoS, Probe, R2L and U2R mean?**
@@ -125,7 +136,10 @@ pcap capture does not contain those aggregated features. In our lab,
 Kali generates and captures traffic on an isolated host-only network
 to demonstrate attack behaviour safely; the dashboard itself
 classifies connection records in the 41-feature format, including
-uploaded CSVs and held-out test connections."
+uploaded CSVs and held-out test connections. We measured the lab
+traffic ourselves: 20 ICMP packets for normal ping traffic versus
+2,000 TCP SYN attempts during the scan (2,040 packets captured in
+total)."
 
 **Q10. Is the Kali activity safe/legal?**
 "Yes. It runs only inside our own VirtualBox host-only network,
@@ -140,10 +154,14 @@ CICIDS2017, more rare-attack data instead of replication, calibrated
 probabilities, and live feature extraction from captured traffic."
 
 **Q12. How do we run it?**
-"Extract the ZIP, run `pip install -r requirements.txt` once, then
-`streamlit run app.py`, and open http://localhost:8501. The trained
-model is included, so it works immediately; `python train_model.py`
-retrains it and regenerates all metrics and charts."
+"Extract the ZIP and use Python 3.11 or 3.12 — Python 3.14 cannot
+install the pinned pandas version. On Windows: `py -3.12 -m venv
+.venv`, then `.venv\Scripts\python.exe -m pip install -r
+requirements.txt` once, then `.venv\Scripts\python.exe -m streamlit
+run app.py`, and open http://localhost:8501. The trained model is
+included in the ZIP, so it works immediately;
+`.venv\Scripts\python.exe train_model.py` retrains it and
+regenerates all metrics and charts."
 
 ---
 

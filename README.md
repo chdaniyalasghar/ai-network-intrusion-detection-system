@@ -40,16 +40,18 @@ py -3.12 -m venv .venv
 2. Open that folder in File Explorer. Click the address bar, type `cmd`,
    and press Enter — a Command Prompt opens in the project folder.
    (In VS Code: **File → Open Folder**, then **Terminal → New Terminal**.)
-3. Install the required packages (one time, needs internet):
+3. Create a virtual environment with Python 3.12 and install the
+   required packages into it (one time, needs internet). In PowerShell:
 
-   ```bat
-   pip install -r requirements.txt
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
 4. Start the dashboard:
 
-   ```bat
-   streamlit run app.py
+   ```powershell
+   .\.venv\Scripts\python.exe -m streamlit run app.py
    ```
 
 5. Your browser should open automatically. If not, open
