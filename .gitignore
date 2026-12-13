@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+model/*.joblib
+data/KDDTrain+.txt
+data/KDDTest+.txt
+.streamlit/
