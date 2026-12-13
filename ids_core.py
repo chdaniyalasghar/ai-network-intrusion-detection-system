@@ -68,47 +68,115 @@ class SchemaError(ValueError):
     """Raised when an uploaded CSV does not match the model schema."""
 
 
-def validate_dataframe(df: pd.DataFrame) -> pd.DataFrame:
-    """Check an uploaded dataframe against the model schema.
+# Common alternative header names (Zeek / CICFlowMeter / hand-made CSVs)
+# mapped onto the NSL-KDD schema, so users are not forced into one exact
+# 41-column layout.
+COLUMN_ALIASES = {
+    "protocol": "protocol_type",
+    "proto": "protocol_type",
+    "conn_state": "flag",
+    "connection_state": "flag",
+    "state": "flag",
+    "orig_bytes": "src_bytes",
+    "source_bytes": "src_bytes",
+    "bytes_sent": "src_bytes",
+    "resp_bytes": "dst_bytes",
+    "destination_bytes": "dst_bytes",
+    "bytes_received": "dst_bytes",
+    "dur": "duration",
+    "connection_duration": "duration",
+    "service_name": "service",
+    "dst_service": "service",
+}
 
-    Extra columns named 'label' or 'difficulty' are dropped so that raw
-    NSL-KDD exports also work. Any other mismatch raises SchemaError with a
-    message that names the missing / unexpected columns.
+# Values used when an uploaded file does not provide a feature. Filled
+# features are always reported back to the user as a warning, because
+# predictions made with filled values are less reliable.
+DEFAULT_VALUES = {c: 0 for c in NUMERIC_COLUMNS}
+DEFAULT_VALUES.update({"protocol_type": "tcp", "service": "other", "flag": "SF"})
+
+# A file must provide at least this many recognisable features before a
+# prediction is meaningful at all.
+MIN_RECOGNISED_FEATURES = 4
+
+
+def _normalise_header(name) -> str:
+    return str(name).strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def validate_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """Prepare an uploaded dataframe for the model, flexibly.
+
+    Accepted inputs:
+    - the exact 41-column NSL-KDD layout (sample_traffic.csv), any order;
+    - the same columns with different case/spacing, or common alternative
+      names (protocol, orig_bytes, conn_state, ...);
+    - a partial CSV: recognised features are used, missing features are
+      filled with defaults and reported in ``df.attrs["warnings"]``;
+    - extra columns (IPs, timestamps, label, difficulty, ...) are ignored
+      and reported as a warning instead of causing an error;
+    - headerless raw NSL-KDD rows with 41, 42 or 43 columns.
+
+    SchemaError is raised only when the file has no data rows or too few
+    recognisable features for a meaningful prediction.
     """
     df = df.copy()
-    df.columns = [str(c).strip() for c in df.columns]
-    for optional in ("label", "difficulty"):
-        if optional in df.columns:
-            df = df.drop(columns=[optional])
+    warnings = []
+
+    # Headerless raw NSL-KDD export: columns are 0..n and there are
+    # 41 (features), 42 (+label) or 43 (+label+difficulty) of them.
+    if all(str(c).strip().isdigit() for c in df.columns) and len(df.columns) in (41, 42, 43):
+        df = df.iloc[:, :41]
+        df.columns = FEATURE_COLUMNS
+        warnings.append("Headerless NSL-KDD file detected; standard 41-feature order assumed.")
+    else:
+        rename = {}
+        for col in df.columns:
+            key = _normalise_header(col)
+            target = COLUMN_ALIASES.get(key, key)
+            if target in FEATURE_COLUMNS and target not in rename.values():
+                rename[col] = target
+        df = df.rename(columns=rename)
+
+    if len(df) == 0:
+        raise SchemaError("The uploaded file contains no data rows.")
+
+    recognised = [c for c in FEATURE_COLUMNS if c in df.columns]
+    if len(recognised) < MIN_RECOGNISED_FEATURES:
+        raise SchemaError(
+            "Too few recognisable traffic features in this file "
+            f"(found: {', '.join(recognised) if recognised else 'none'}). "
+            "Please include at least a few of: duration, protocol_type, "
+            "service, flag, src_bytes, dst_bytes, count, srv_count. "
+            "sample_traffic.csv in the project folder shows the full format."
+        )
+
+    extra = [str(c) for c in df.columns if c not in FEATURE_COLUMNS]
+    if extra:
+        warnings.append("Ignored extra column(s): " + ", ".join(extra))
 
     missing = [c for c in FEATURE_COLUMNS if c not in df.columns]
-    extra = [c for c in df.columns if c not in FEATURE_COLUMNS]
-    if missing or extra:
-        parts = []
-        if missing:
-            parts.append("Missing column(s): " + ", ".join(missing))
-        if extra:
-            parts.append("Unexpected column(s): " + ", ".join(extra))
-        raise SchemaError(
-            "This CSV does not match the model schema. "
-            + ". ".join(parts)
-            + ". Please upload a file with the same 41 columns as sample_traffic.csv."
+    for col in missing:
+        df[col] = DEFAULT_VALUES[col]
+    if missing:
+        warnings.append(
+            f"{len(missing)} feature(s) were missing and filled with default "
+            "values, so predictions are less reliable: " + ", ".join(missing)
         )
-    if len(df) == 0:
-        raise SchemaError("The uploaded CSV contains no data rows.")
 
     df = df[FEATURE_COLUMNS]
     for col in NUMERIC_COLUMNS:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-    bad_numeric = [c for c in NUMERIC_COLUMNS if df[c].isna().any()]
-    if bad_numeric:
-        raise SchemaError(
-            "Non-numeric value(s) found in numeric column(s): "
-            + ", ".join(bad_numeric)
-            + ". Please check the CSV and try again."
-        )
+        converted = pd.to_numeric(df[col], errors="coerce")
+        if converted.isna().any():
+            warnings.append(f"Non-numeric value(s) in '{col}' were replaced with 0.")
+            converted = converted.fillna(0)
+        df[col] = converted
     for col in CATEGORICAL_COLUMNS:
         df[col] = df[col].astype(str).str.strip()
+    df["protocol_type"] = df["protocol_type"].str.lower()
+    df["service"] = df["service"].str.lower()
+    df["flag"] = df["flag"].str.upper()
+    df.attrs["warnings"] = warnings
     return df
 
 
@@ -186,4 +254,5 @@ def predict_dataframe(model, df: pd.DataFrame, threshold: float = None) -> pd.Da
     result["attack_probability"] = attack_probability
     result["confidence"] = confidence
     result["severity"] = result["prediction"].map(SEVERITY)
+    result.attrs["warnings"] = clean.attrs.get("warnings", [])
     return result

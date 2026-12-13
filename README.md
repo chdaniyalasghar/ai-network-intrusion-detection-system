@@ -71,10 +71,16 @@ python train_model.py
 - **Overview & Live Monitoring** — KPIs and charts for the bundled sample
   traffic, plus a simulated live monitoring batch drawn from held-out test
   connections.
-- **Upload & Predict** — upload a CSV with the same 41 columns as
-  `sample_traffic.csv`. Predictions, confidence scores, charts and a
-  downloadable results CSV are produced. A CSV with wrong columns shows a
-  clear error naming the missing/unexpected columns.
+- **Upload & Predict** — upload your network traffic as CSV. The full
+  41-column format of `sample_traffic.csv` gives the best results, but
+  partial files also work: recognised columns are used, extra columns
+  (IPs, timestamps, labels) are ignored, common alternative names
+  (`protocol`, `orig_bytes`, `conn_state`, ...) are understood, missing
+  features are filled with defaults, and headerless NSL-KDD .txt exports
+  are accepted. The dashboard always warns which columns were ignored or
+  filled, because predictions with filled values are less reliable.
+  Predictions, confidence scores, charts and a downloadable results CSV
+  are produced.
   `sample_traffic_expected.csv` lists the true category of each sample row
   so predictions can be checked by hand.
 - **Alerts & Logs** — every detected attack from uploads and simulated

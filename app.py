@@ -201,14 +201,24 @@ def main() -> None:
     elif page == "Upload & Predict":
         st.header("Upload network traffic CSV")
         st.write(
-            "Upload a CSV with the same 41 columns as **sample_traffic.csv** "
-            "(included in the project folder). The model will classify every "
-            "connection as Normal, DoS, Probe, R2L or U2R."
+            "Upload your network traffic as CSV. The full 41-column format "
+            "of **sample_traffic.csv** gives the best results, but partial "
+            "files also work: recognised columns are used, extra columns "
+            "are ignored, and missing features are filled with defaults "
+            "(you will see a warning). Common alternative names such as "
+            "`protocol`, `orig_bytes` and `conn_state` are understood, and "
+            "headerless NSL-KDD .txt exports are accepted too."
         )
-        uploaded = st.file_uploader("Choose a CSV file", type=["csv"])
+        uploaded = st.file_uploader("Choose a CSV or TXT file", type=["csv", "txt"])
         if uploaded is not None:
             try:
-                uploaded_df = pd.read_csv(uploaded)
+                raw = uploaded.getvalue().decode("utf-8", errors="replace")
+                first_line = raw.lstrip().splitlines()[0] if raw.strip() else ""
+                headerless = first_line[:1].isdigit()
+                from io import StringIO
+                uploaded_df = pd.read_csv(
+                    StringIO(raw), header=None if headerless else 0
+                )
             except Exception as exc:  # unreadable file
                 st.error(f"Could not read this file as CSV: {exc}")
                 return
@@ -219,6 +229,8 @@ def main() -> None:
                 return
             record_alerts(results, f"Upload: {uploaded.name}")
             st.success(f"Analysed {len(results)} connection(s) from {uploaded.name}.")
+            for warning in results.attrs.get("warnings", []):
+                st.warning(warning)
             show_kpis(results)
             show_charts(results)
             st.subheader("Predictions")
