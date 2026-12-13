@@ -176,30 +176,80 @@ def main() -> None:
 
         st.header("Simulated live monitoring")
         st.write(
-            "Each batch draws real held-out NSL-KDD test connections from the "
-            "bundled demo pool and classifies them one batch at a time, the "
-            "way a monitoring console would process a live feed. Attack "
-            "rows are added to the Alerts & Logs page."
+            "Each batch draws real held-out NSL-KDD test connections and "
+            "classifies them one batch at a time, the way a monitoring "
+            "console would process a live feed. Attack rows are added to "
+            "the Alerts & Logs page. Results accumulate across batches "
+            "until you clear them."
         )
-        batch_size = st.slider("Connections per batch", 10, 200, 60, step=10)
-        if st.button("▶ Run simulated monitoring batch", type="primary"):
-            pool = load_demo_pool()
+        sources = ["Demo pool (held-out test connections)", "Sample traffic"]
+        if st.session_state.get("upload_results") is not None:
+            sources.append("My uploaded file")
+        col_a, col_b, col_c = st.columns(3)
+        with col_a:
+            source = st.selectbox("Data source", sources)
+        with col_b:
+            batch_size = st.slider("Connections per batch", 10, 200, 60, step=10)
+        with col_c:
+            auto_run = st.checkbox("Auto-run batches")
+            interval = st.slider("Seconds between batches", 2, 30, 5)
+
+        def run_batch():
+            if source.startswith("Demo pool"):
+                pool = load_demo_pool()
+            elif source == "Sample traffic":
+                pool = pd.read_csv(BASE_DIR / "sample_traffic.csv")
+            else:
+                pool = st.session_state["upload_results"]
             batch = pool.sample(
                 n=min(batch_size, len(pool)),
-                random_state=int(datetime.now().timestamp()) % 1_000_000,
+                random_state=int(datetime.now().timestamp() * 1000) % 1_000_000,
             )
-            live_results = predict_dataframe(model, batch)
-            record_alerts(live_results, "Simulated live monitoring")
-            st.session_state["live_results"] = live_results
+            new_results = predict_dataframe(model, batch)
+            record_alerts(new_results, f"Live monitoring ({source})")
+            previous = st.session_state.get("live_results")
+            if previous is not None and not previous.empty:
+                combined = pd.concat([previous, new_results], ignore_index=True)
+            else:
+                combined = new_results
+            combined["row_id"] = range(1, len(combined) + 1)
+            st.session_state["live_results"] = combined
+            st.session_state["live_batches"] = (
+                st.session_state.get("live_batches", 0) + 1
+            )
+
+        btn_a, btn_b, btn_c = st.columns(3)
+        with btn_a:
+            if st.button("▶ Run one batch", type="primary"):
+                run_batch()
+        with btn_b:
+            if st.button("▶▶ Run 5 batches"):
+                for _ in range(5):
+                    run_batch()
+        with btn_c:
+            if st.button("Clear live results"):
+                st.session_state.pop("live_results", None)
+                st.session_state["live_batches"] = 0
+                st.rerun()
+
         live_results = st.session_state.get("live_results")
-        if live_results is not None:
+        if live_results is not None and not live_results.empty:
             st.success(
-                f"Analysed {len(live_results)} connections: "
+                f"{st.session_state.get('live_batches', 0)} batch(es) run — "
+                f"{len(live_results)} connections monitored: "
                 f"{int(live_results['is_attack'].sum())} attack(s) detected, "
                 f"{int((~live_results['is_attack']).sum())} normal."
             )
             show_kpis(live_results)
+            show_charts(live_results)
+            st.subheader("Monitored connections")
             show_results_table(live_results)
+
+        if auto_run:
+            import time
+            time.sleep(interval)
+            run_batch()
+            st.rerun()
 
     elif page == "Upload & Predict":
         st.header("Upload network traffic CSV")
