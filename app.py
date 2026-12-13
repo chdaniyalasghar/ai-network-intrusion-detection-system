@@ -190,6 +190,9 @@ def main() -> None:
             )
             live_results = predict_dataframe(model, batch)
             record_alerts(live_results, "Simulated live monitoring")
+            st.session_state["live_results"] = live_results
+        live_results = st.session_state.get("live_results")
+        if live_results is not None:
             st.success(
                 f"Analysed {len(live_results)} connections: "
                 f"{int(live_results['is_attack'].sum())} attack(s) detected, "
@@ -209,32 +212,59 @@ def main() -> None:
             "`protocol`, `orig_bytes` and `conn_state` are understood, and "
             "headerless NSL-KDD .txt exports are accepted too."
         )
-        uploaded = st.file_uploader("Choose a CSV or TXT file", type=["csv", "txt"])
+        uploaded = st.file_uploader(
+            "Choose a CSV or TXT file", type=["csv", "txt"], key="traffic_upload"
+        )
         if uploaded is not None:
-            try:
-                raw = uploaded.getvalue().decode("utf-8", errors="replace")
-                first_line = raw.lstrip().splitlines()[0] if raw.strip() else ""
-                headerless = first_line[:1].isdigit()
-                from io import StringIO
-                uploaded_df = pd.read_csv(
-                    StringIO(raw), header=None if headerless else 0
+            # Process each uploaded file only once. Results are kept in
+            # session state so they survive switching to other dashboard
+            # sections and coming back, without re-uploading the file or
+            # recording duplicate alerts.
+            file_id = getattr(uploaded, "file_id", None) or (
+                uploaded.name, uploaded.size
+            )
+            if st.session_state.get("upload_file_id") != file_id:
+                try:
+                    raw = uploaded.getvalue().decode("utf-8", errors="replace")
+                    first_line = raw.lstrip().splitlines()[0] if raw.strip() else ""
+                    headerless = first_line[:1].isdigit()
+                    from io import StringIO
+                    uploaded_df = pd.read_csv(
+                        StringIO(raw), header=None if headerless else 0
+                    )
+                except Exception as exc:  # unreadable file
+                    st.error(f"Could not read this file as CSV: {exc}")
+                    return
+                try:
+                    results = predict_dataframe(model, uploaded_df)
+                except SchemaError as exc:
+                    st.error(str(exc))
+                    return
+                record_alerts(results, f"Upload: {uploaded.name}")
+                st.session_state["upload_file_id"] = file_id
+                st.session_state["upload_results"] = results
+                st.session_state["upload_name"] = uploaded.name
+                st.session_state["upload_warnings"] = results.attrs.get(
+                    "warnings", []
                 )
-            except Exception as exc:  # unreadable file
-                st.error(f"Could not read this file as CSV: {exc}")
-                return
-            try:
-                results = predict_dataframe(model, uploaded_df)
-            except SchemaError as exc:
-                st.error(str(exc))
-                return
-            record_alerts(results, f"Upload: {uploaded.name}")
-            st.success(f"Analysed {len(results)} connection(s) from {uploaded.name}.")
-            for warning in results.attrs.get("warnings", []):
+
+        results = st.session_state.get("upload_results")
+        if results is not None:
+            st.success(
+                f"Analysed {len(results)} connection(s) from "
+                f"{st.session_state.get('upload_name', 'uploaded file')}."
+            )
+            for warning in st.session_state.get("upload_warnings", []):
                 st.warning(warning)
             show_kpis(results)
             show_charts(results)
             st.subheader("Predictions")
             show_results_table(results)
+            if st.button("Clear uploaded results"):
+                for key in ("upload_file_id", "upload_results",
+                            "upload_name", "upload_warnings"):
+                    st.session_state.pop(key, None)
+                st.rerun()
 
     elif page == "Alerts & Logs":
         st.header("Security alerts log")
