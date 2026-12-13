@@ -95,6 +95,15 @@ COLUMN_ALIASES = {
 DEFAULT_VALUES = {c: 0 for c in NUMERIC_COLUMNS}
 DEFAULT_VALUES.update({"protocol_type": "tcp", "service": "other", "flag": "SF"})
 
+# Destination port -> NSL-KDD service name, for log-style CSVs that give
+# ports instead of service names (e.g. firewall / web-server logs).
+PORT_TO_SERVICE = {
+    21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "domain_u",
+    80: "http", 110: "pop_3", 143: "imap4", 443: "http_443",
+    445: "microsoft_ds", 993: "imap4", 995: "pop_3", 1433: "sql_net",
+    3306: "sql_net", 3389: "other", 5432: "sql_net", 8080: "http",
+}
+
 # A file must provide at least this many recognisable features before a
 # prediction is meaningful at all.
 MIN_RECOGNISED_FEATURES = 4
@@ -140,6 +149,18 @@ def validate_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     if len(df) == 0:
         raise SchemaError("The uploaded file contains no data rows.")
+
+    # Log-style files often give a destination port instead of a service
+    # name; derive the NSL-KDD service from the port when possible.
+    if "service" not in df.columns:
+        for port_col in ("dst_port", "destination_port", "dest_port", "dport"):
+            if port_col in df.columns:
+                ports = pd.to_numeric(df[port_col], errors="coerce")
+                df["service"] = ports.map(PORT_TO_SERVICE).fillna("other")
+                warnings.append(
+                    f"Service names were derived from the '{port_col}' column."
+                )
+                break
 
     recognised = [c for c in FEATURE_COLUMNS if c in df.columns]
     if len(recognised) < MIN_RECOGNISED_FEATURES:
