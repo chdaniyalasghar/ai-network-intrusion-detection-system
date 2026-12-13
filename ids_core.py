@@ -5,6 +5,7 @@ The dashboard (app.py), the training script (train_model.py) and the tests all
 use this module so that the CSV schema can never drift between them.
 """
 
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import joblib
@@ -145,6 +146,31 @@ def validate_dataframe(df: pd.DataFrame) -> pd.DataFrame:
             target = COLUMN_ALIASES.get(key, key)
             if target in FEATURE_COLUMNS and target not in rename.values():
                 rename[col] = target
+        # Fuzzy pass: headers that are close to a feature name (relative /
+        # similar words, e.g. "source byte count", "protocoltype",
+        # "same service rate") are matched automatically when the match
+        # is strong and unambiguous.
+        for col in df.columns:
+            if col in rename:
+                continue
+            key = _normalise_header(col)
+            scored = []
+            for feature in FEATURE_COLUMNS:
+                if feature in rename.values():
+                    continue
+                ratio = SequenceMatcher(None, key, feature).ratio()
+                key_tokens = set(key.split("_"))
+                feat_tokens = set(feature.split("_"))
+                overlap = len(key_tokens & feat_tokens) / max(len(feat_tokens), 1)
+                scored.append((max(ratio, overlap if overlap == 1 else 0), feature))
+            scored.sort(reverse=True)
+            if scored and scored[0][0] >= 0.85 and (
+                len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.05
+            ):
+                rename[col] = scored[0][1]
+                warnings.append(
+                    f"Column '{col}' was matched to feature '{scored[0][1]}'."
+                )
         df = df.rename(columns=rename)
 
     if len(df) == 0:
