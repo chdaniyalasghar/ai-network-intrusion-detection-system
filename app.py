@@ -145,6 +145,18 @@ def main() -> None:
         ["Overview & Live Monitoring", "Upload & Predict",
          "Alerts & Logs", "Model Performance", "About This System"],
     )
+    st.sidebar.markdown("---")
+    if st.session_state.get("upload_name"):
+        st.sidebar.write(
+            f"**📄 Working file:** {st.session_state['upload_name']}"
+        )
+        uploaded_results = st.session_state.get("upload_results")
+        if uploaded_results is not None:
+            st.sidebar.write(
+                f"{len(uploaded_results):,} connections analysed from this file"
+            )
+    else:
+        st.sidebar.write("**📄 Working file:** sample_traffic.csv (bundled)")
     if metrics:
         st.sidebar.markdown("---")
         st.sidebar.write(f"**Model:** {metrics.get('best_model', '-')}")
@@ -164,6 +176,10 @@ def main() -> None:
 
     if page == "Overview & Live Monitoring":
         st.header("Overview")
+        st.caption(
+            "Working file: "
+            + st.session_state.get("upload_name", "sample_traffic.csv (bundled)")
+        )
         st.write(
             "The figures below are produced by running the trained model on "
             "the bundled sample traffic. Use the simulated live monitoring "
@@ -234,6 +250,14 @@ def main() -> None:
 
         live_results = st.session_state.get("live_results")
         if live_results is not None and not live_results.empty:
+            st.caption(
+                "Live monitoring source: "
+                + (
+                    st.session_state.get("upload_name", "uploaded file")
+                    if source == "My uploaded file"
+                    else source
+                )
+            )
             st.success(
                 f"{st.session_state.get('live_batches', 0)} batch(es) run — "
                 f"{len(live_results)} connections monitored: "
@@ -318,6 +342,11 @@ def main() -> None:
 
     elif page == "Alerts & Logs":
         st.header("Security alerts log")
+        if st.session_state.get("upload_name"):
+            st.caption(
+                f"Working file: {st.session_state['upload_name']} "
+                "(alerts below also include live monitoring batches)"
+            )
         alerts = st.session_state.get("alerts")
         if alerts is None or alerts.empty:
             st.info(
