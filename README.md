@@ -163,6 +163,16 @@ original baseline, for comparison only).
    results and per-attack-type unseen-attack analysis are saved in
    `outputs/` and `outputs/metrics.json`.
 
+## Training notebook
+
+`IDS_Model_Training.ipynb` is the step-by-step notebook version of the
+training pipeline in `train_model.py`: dataset loading and audits,
+preprocessing, class-imbalance handling, feature selection,
+hyperparameter tuning, model comparison, cross-validation, threshold
+tuning, and the final `KDDTest+` evaluation. Run the cells in order from
+inside the project folder; the notebook reads from `data/` and writes
+results to `outputs/`, the same as `train_model.py`.
+
 ## Folder structure
 
 ```text
@@ -170,6 +180,7 @@ AI-Based-Network-Intrusion-Detection-System/
 ├── app.py                        Streamlit dashboard
 ├── ids_core.py                   Shared 41-feature schema + prediction code
 ├── train_model.py                Training, model comparison, evaluation
+├── IDS_Model_Training.ipynb       Step-by-step notebook version of the training pipeline
 ├── requirements.txt              Python packages (no GPU needed)
 ├── README.md                     This file
 ├── sample_traffic.csv            120 held-out test connections (dashboard-ready)
